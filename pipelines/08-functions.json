@@ -1,0 +1,464 @@
+{
+  "metadata": {
+    "title": "8 · The review bot, as functions",
+    "description": "07-agent-review built from two functions: look_up(ticket_id) finds the ticket, the customer, the topic and an answer; agent_review drafts the reply and waits for an agent — a wait inside a function, with three ways out."
+  },
+  "variables": {
+    "ticket_id": "string",
+    "topic": "string",
+    "urgency": "string",
+    "answer": "string",
+    "reply": "string",
+    "verdict": "string"
+  },
+  "entry": "start",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "entry",
+      "variables": {
+        "ticket_id": "T-1001"
+      },
+      "next": "look_up",
+      "metadata": {
+        "ui": {
+          "x": 60,
+          "y": 60
+        }
+      }
+    },
+    {
+      "id": "route",
+      "type": "condition",
+      "condition": "vars.found",
+      "then": "agent_review",
+      "else": "escalate_unknown",
+      "metadata": {
+        "ui": {
+          "x": 60,
+          "y": 584
+        }
+      }
+    },
+    {
+      "id": "send",
+      "type": "stage",
+      "stage": "SendReplyStage",
+      "arguments": {
+        "vars": {
+          "reply": "reply",
+          "ticket_id": "ticket_id"
+        }
+      },
+      "outputs": {
+        "chars": "chars"
+      },
+      "next": "answered",
+      "metadata": {
+        "ui": {
+          "x": 390,
+          "y": 1088
+        }
+      }
+    },
+    {
+      "id": "escalate_unknown",
+      "type": "stage",
+      "stage": "EscalateStage",
+      "arguments": {
+        "const": {
+          "reason": "no article matched the keywords"
+        },
+        "vars": {
+          "ticket_id": "ticket_id"
+        }
+      },
+      "outputs": {
+        "task_id": "task_id"
+      },
+      "next": "handed_over",
+      "metadata": {
+        "ui": {
+          "x": 60,
+          "y": 806
+        }
+      }
+    },
+    {
+      "id": "escalate_rejected",
+      "type": "stage",
+      "stage": "EscalateStage",
+      "arguments": {
+        "const": {
+          "reason": "the agent took the ticket over"
+        },
+        "vars": {
+          "ticket_id": "ticket_id"
+        }
+      },
+      "outputs": {
+        "task_id": "task_id"
+      },
+      "next": "handed_over",
+      "metadata": {
+        "ui": {
+          "x": 720,
+          "y": 1088
+        }
+      }
+    },
+    {
+      "id": "escalate_unreviewed",
+      "type": "stage",
+      "stage": "EscalateStage",
+      "arguments": {
+        "const": {
+          "reason": "nobody reviewed the draft within a day"
+        },
+        "vars": {
+          "ticket_id": "ticket_id"
+        }
+      },
+      "outputs": {
+        "task_id": "task_id"
+      },
+      "next": "handed_over",
+      "metadata": {
+        "ui": {
+          "x": 1050,
+          "y": 1088
+        }
+      }
+    },
+    {
+      "id": "answered",
+      "type": "terminal",
+      "result": {
+        "status": "answered"
+      },
+      "artifacts": [
+        "reply",
+        "article_id"
+      ],
+      "metadata": {
+        "ui": {
+          "x": 390,
+          "y": 1350
+        }
+      }
+    },
+    {
+      "id": "handed_over",
+      "type": "terminal",
+      "result": {
+        "status": "escalated"
+      },
+      "artifacts": [
+        "task_id"
+      ],
+      "metadata": {
+        "ui": {
+          "x": 60,
+          "y": 1088
+        }
+      }
+    },
+    {
+      "id": "look_up",
+      "type": "subpipeline",
+      "subpipeline_id": "look_up",
+      "metadata": {
+        "ui": {
+          "x": 60,
+          "y": 282
+        }
+      },
+      "inputs": {
+        "ticket_id": "ticket_id"
+      },
+      "artifact_outputs": {
+        "answer": "answer",
+        "article_id": "article_id",
+        "found": "found",
+        "name": "name"
+      },
+      "next": "route"
+    },
+    {
+      "id": "agent_review",
+      "type": "subpipeline",
+      "subpipeline_id": "agent_review",
+      "metadata": {
+        "ui": {
+          "x": 390,
+          "y": 806
+        }
+      },
+      "inputs": {
+        "answer": "answer",
+        "name": "name",
+        "ticket_id": "ticket_id"
+      },
+      "artifact_outputs": {
+        "reply": "reply"
+      },
+      "exits": {
+        "escalate_unreviewed": "escalate_unreviewed",
+        "send": "send",
+        "escalate_rejected": "escalate_rejected"
+      }
+    }
+  ],
+  "subpipelines": {
+    "look_up": {
+      "entry": "start",
+      "params": [
+        "ticket_id"
+      ],
+      "returns": [
+        "answer",
+        "article_id",
+        "found",
+        "name"
+      ],
+      "nodes": [
+        {
+          "id": "start",
+          "type": "entry",
+          "next": "load",
+          "metadata": {
+            "ui": {
+              "x": 60,
+              "y": 60
+            }
+          }
+        },
+        {
+          "id": "load",
+          "type": "stage",
+          "stage": "LoadTicketStage",
+          "arguments": {
+            "vars": {
+              "ticket_id": "ticket_id"
+            }
+          },
+          "outputs": {
+            "text": "text",
+            "subject": "subject",
+            "customer_id": "customer_id"
+          },
+          "next": "customer",
+          "metadata": {
+            "ui": {
+              "x": 60,
+              "y": 262
+            }
+          }
+        },
+        {
+          "id": "customer",
+          "type": "stage",
+          "stage": "LoadCustomerStage",
+          "arguments": {
+            "vars": {
+              "customer_id": "customer_id"
+            }
+          },
+          "outputs": {
+            "name": "name",
+            "plan": "customer_plan"
+          },
+          "next": "classify",
+          "metadata": {
+            "ui": {
+              "x": 60,
+              "y": 544
+            }
+          }
+        },
+        {
+          "id": "classify",
+          "type": "stage",
+          "stage": "ClassifyByRulesStage",
+          "arguments": {
+            "vars": {
+              "text": "text",
+              "subject": "subject"
+            }
+          },
+          "outputs": {
+            "topic": "topic",
+            "urgency": "urgency",
+            "matched": "matched"
+          },
+          "next": "search",
+          "metadata": {
+            "ui": {
+              "x": 60,
+              "y": 806
+            }
+          }
+        },
+        {
+          "id": "search",
+          "type": "stage",
+          "stage": "SearchKnowledgeStage",
+          "arguments": {
+            "vars": {
+              "text": "text",
+              "topic": "topic"
+            }
+          },
+          "outputs": {
+            "found": "found",
+            "answer": "answer",
+            "article_id": "article_id"
+          },
+          "next": "done",
+          "metadata": {
+            "ui": {
+              "x": 60,
+              "y": 1108
+            }
+          }
+        },
+        {
+          "id": "done",
+          "type": "terminal",
+          "artifacts": [
+            "answer",
+            "article_id",
+            "found",
+            "name"
+          ],
+          "metadata": {
+            "ui": {
+              "x": 60,
+              "y": 1410
+            }
+          }
+        }
+      ]
+    },
+    "agent_review": {
+      "entry": "start",
+      "params": [
+        "answer",
+        "name",
+        "ticket_id"
+      ],
+      "returns": [
+        "reply"
+      ],
+      "nodes": [
+        {
+          "id": "start",
+          "type": "entry",
+          "next": "render",
+          "metadata": {
+            "ui": {
+              "x": 60,
+              "y": 60
+            }
+          }
+        },
+        {
+          "id": "render",
+          "type": "stage",
+          "stage": "RenderReplyStage",
+          "arguments": {
+            "vars": {
+              "answer": "answer",
+              "name": "name",
+              "ticket_id": "ticket_id"
+            }
+          },
+          "outputs": {
+            "reply": "reply"
+          },
+          "next": "review",
+          "metadata": {
+            "ui": {
+              "x": 60,
+              "y": 262
+            }
+          }
+        },
+        {
+          "id": "review",
+          "type": "wait",
+          "input": "review",
+          "outputs": {
+            "verdict": "verdict",
+            "reply.$": "has(output.text) && output.text != '' ? output.text : vars.reply"
+          },
+          "timeout": "1d",
+          "on_timeout": "escalate_unreviewed",
+          "next": "decide",
+          "metadata": {
+            "ui": {
+              "x": 60,
+              "y": 544
+            }
+          }
+        },
+        {
+          "id": "decide",
+          "type": "switch",
+          "cases": [
+            {
+              "when": "vars.verdict == 'approve'",
+              "next": "send"
+            }
+          ],
+          "default": "escalate_rejected",
+          "metadata": {
+            "ui": {
+              "x": 60,
+              "y": 806
+            }
+          }
+        },
+        {
+          "id": "escalate_unreviewed",
+          "type": "terminal",
+          "artifacts": [
+            "reply"
+          ],
+          "metadata": {
+            "ui": {
+              "x": 392,
+              "y": 806
+            }
+          }
+        },
+        {
+          "id": "send",
+          "type": "terminal",
+          "artifacts": [
+            "reply"
+          ],
+          "metadata": {
+            "ui": {
+              "x": 60,
+              "y": 1028
+            }
+          }
+        },
+        {
+          "id": "escalate_rejected",
+          "type": "terminal",
+          "artifacts": [
+            "reply"
+          ],
+          "metadata": {
+            "ui": {
+              "x": 390,
+              "y": 1028
+            }
+          }
+        }
+      ]
+    }
+  }
+}

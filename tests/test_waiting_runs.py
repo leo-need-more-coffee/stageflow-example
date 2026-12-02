@@ -129,3 +129,50 @@ class WaitingRunTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+FUNCTIONS = json.loads((ROOT / "pipelines" / "08-functions.json").read_text("utf-8"))
+
+
+class WaitInAFunctionTests(unittest.TestCase):
+    """`08-functions.json`: the same review, its wait inside the function
+    `agent_review`. The run is saved with the call stack and goes on inside
+    the function when the agent answers."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.db = Path(folder.name) / "runs.db"
+        self.runs = RunManager(self.db)
+
+    def start(self):
+        # functions (subpipelines) are a pro feature: `basic` has no such node
+        body = {"pipeline": FUNCTIONS, "vars": {"ticket_id": "T-1001"}}
+        return settled(self.runs.start(body, policy_for("pro"), owner="agent", plan="pro"))
+
+    def test_the_run_waits_inside_the_function(self):
+        run = self.start()
+        self.assertEqual(run.status, "waiting")
+        self.assertEqual(run.state()["waiting_for"]["input"], "review")
+        self.assertEqual(run.state()["waiting_for"]["path"], ["agent_review", "review"])
+
+    def test_approved_and_sent_through_the_functions_exit(self):
+        run = self.start()
+        self.runs.answer(run, "review", {"verdict": "approve", "text": "Fixed it for you."})
+        settled(run)
+        self.assertEqual(run.result, {"status": "answered"})
+        self.assertEqual(run.artifacts["reply"], "Fixed it for you.")
+
+    def test_taken_over_leaves_by_the_other_exit(self):
+        run = self.start()
+        self.runs.answer(run, "review", {"verdict": "take over"})
+        self.assertEqual(settled(run).result, {"status": "escalated"})
+
+    def test_a_restart_finds_it_inside_the_function(self):
+        run = self.start()
+        after_restart = RunManager(self.db)
+        self.assertEqual(asyncio.run(after_restart.recover()), 1)
+        again = after_restart.get(run.id, owner="agent")
+        self.assertEqual(again.status, "waiting")
+        after_restart.answer(again, "review", {"verdict": "approve"})
+        self.assertEqual(settled(again).result, {"status": "answered"})

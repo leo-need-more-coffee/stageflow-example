@@ -2,8 +2,9 @@
 
 # StageFlow example: a support bot
 
-**A working StageFlow backend to point the editor at — seven pipelines that grow
-from four nodes to the whole bot, and one that waits a day for a person.**
+**A working StageFlow backend to point the editor at — pipelines that grow from
+four nodes to the whole bot, one that waits a day for a person, and the same
+bot built from functions.**
 
 [![tests](https://github.com/leo-need-more-coffee/stageflow-example/actions/workflows/tests.yml/badge.svg)](https://github.com/leo-need-more-coffee/stageflow-example/actions/workflows/tests.yml)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
@@ -49,9 +50,9 @@ through once.
 
 ![A run whose model road failed and went on to the rules](docs/img/events.png)
 
-## The seven pipelines
+## The eight pipelines
 
-The same bot at seven sizes; each one adds exactly one idea, and between them
+The same bot at eight sizes; each one adds exactly one idea, and between them
 they use every node type the core has.
 
 | File | Nodes | What is new | Runs on |
@@ -63,12 +64,37 @@ they use every node type the core has.
 | `05-batch-triage.json` | 6 | `map`: one region of the graph run once per ticket, in parallel, collecting the verdicts | pro, full |
 | `06-rules-only.json` | 12 | the whole bot with no model at all — the pipeline the `basic` plan is built around | every plan |
 | `07-agent-review.json` | 14 | `wait`: the draft waits for an agent to approve, edit or take it over — for a day, saved on the server | every plan |
+| `08-functions.json` | 10 + 2 functions | the review bot built from functions: `look_up(ticket_id)` and `agent_review(answer, name, ticket_id) → reply`, which waits for the agent inside it and has three ways out | pro, full |
 
 The last two exist to make the plans mean something. `06-rules-only` is what a
 tier without model access still gets: keywords decide the topic, the knowledge
 base answers, and anything it cannot answer goes to a person. `05-batch-triage`
 needs the `map` node, which `basic` does not have — open it on that plan and
 the editor greys the node out and says why, before anybody presses Run.
+
+## Functions
+
+`08-functions.json` is `07-agent-review` with its two halves turned into
+functions — made in the editor by selecting the nodes and pressing `Ctrl+G`.
+A function is a subpipeline with a signature:
+
+```json
+"agent_review": { "params": ["answer", "name", "ticket_id"], "returns": ["reply"], … }
+```
+
+and a step of the main graph is a call of it, checked against that signature
+by the core and the editor alike. The main graph is ten nodes: two calls, the
+route and the endings. `agent_review` has three ways out — sent, rejected,
+nobody looked in a day — and they are ports of its card (`exits`), each to its
+own node; no `switch` on a result is needed.
+
+The `wait` is inside the function. The run is saved with the call stack: the
+state reports `"waiting_for": {"node": "review", "path": ["agent_review",
+"review"], …}`, a restart brings it back inside the function, and the answer
+goes on from there. In the editor, `⇕` on a call opens its body in place and a
+double click opens it on its own.
+
+`basic` has no subpipeline node, so this one runs on `pro` and `full`.
 
 ## A run that waits for a person
 
@@ -257,7 +283,7 @@ app/runs.py             a run: a real Session in its own thread, with the debugg
 app/events.py           the event log and the SSE stream out of it
 app/secrets.py          which secrets the server has, and masking them again
 app/stages/             the stages of the bot
-pipelines/, data/       the seven pipelines and the prepared situations
+pipelines/, data/       the eight pipelines and the prepared situations
 ```
 
 ## After an edit

@@ -1,8 +1,10 @@
 # The StageFlow core — it is the core that executes the pipelines. A sibling
 # ../stageflow checkout works too: app/__init__.py falls back to it when the
-# package is not installed. 0.17 is the floor because of the `wait` node and
-# the checkpoint store that `07-agent-review.json` and `app/runs.py` use.
-stageflow-framework>=0.17
+# package is not installed. 0.18 is the floor because of functions:
+# `08-functions.json` declares `params`/`returns`, gives a call several ways
+# out (`exits`) and waits inside a subpipeline (0.17 brought `wait` and the
+# checkpoint store that `07-agent-review.json` and `app/runs.py` use).
+stageflow-framework>=0.18
 
 # The transport of main.py: the endpoints as typed handlers, the bodies of
 # the run API as models, /docs for free. Starlette is named explicitly because

@@ -44,7 +44,22 @@ class RunNotWaiting(Exception):
 
 
 def has_wait(pipeline: Pipeline) -> bool:
-    return any(node.type == "wait" for node in pipeline.nodes)
+    """Whether the run can stop at a `wait`: in the main graph or in a
+    subpipeline (a saved run keeps the call stack)."""
+    graphs = [pipeline.raw_json, *(pipeline.raw_json.get("subpipelines") or {}).values()]
+    return any(isinstance(node, dict) and node.get("type") == "wait"
+               for graph in graphs if isinstance(graph, dict)
+               for node in graph.get("nodes") or [])
+
+
+def waiting_of(saved: dict) -> dict:
+    """What a waiting run waits for: the node, the input, the deadline, and,
+    for a wait inside a subpipeline, the path to it (the calls it is in,
+    then the wait itself)."""
+    out = {k: saved.get(k) for k in ("node", "input", "deadline")}
+    if saved.get("path"):
+        out["path"] = list(saved["path"])
+    return out
 
 
 class Ledger:
@@ -393,7 +408,7 @@ class RunManager:
             if saved is None or saved.state != "waiting" or run_id in self._runs:
                 continue
             session = await Session.restore(self.store, run_id, policy=policy_for(plan))
-            waiting = {k: saved.waiting_for[k] for k in ("node", "input", "deadline")}
+            waiting = waiting_of(saved.waiting_for)
             bus = EventBus()
             run = Run(id=run_id, session=session, debugger=StepDebugger(mode="run"),
                       bus=bus, owner=owner, plan=plan, durable=True, status="waiting",
@@ -419,7 +434,7 @@ class RunManager:
         try:
             result = asyncio.run(go())
             if result.waiting:
-                run.waiting = {k: result.waiting[k] for k in ("node", "input", "deadline")}
+                run.waiting = waiting_of(result.waiting)
                 run.status = "waiting"
                 run.bus.push({"type": "waiting", **run.waiting})
                 return
